@@ -220,6 +220,62 @@ Cursor를 재시작하거나 MCP 설정을 다시 로드하면 적용됩니다.
 
 ---
 
+## OpenAI Codex CLI에 연결하기
+
+Codex CLI는 `~/.codex/config.json` 파일로 MCP 서버를 설정합니다.
+
+### 설정 파일 위치
+
+| OS | 경로 |
+|---|---|
+| Windows | `%USERPROFILE%\.codex\config.json` |
+| macOS / Linux | `~/.codex/config.json` |
+
+### 설정 파일 작성
+
+```json
+{
+  "mcpServers": {
+    "erumpay": {
+      "command": "node",
+      "args": ["C:\\erum-pay\\erumpay-mcp\\dist\\index.js"],
+      "env": {
+        "ERUMPAY_API_KEY": "여기에_API_Key_입력",
+        "PAYMENT_SERVICE_URL": "http://localhost:8083",
+        "MERCHANT_SERVICE_URL": "http://localhost:8094"
+      }
+    }
+  }
+}
+```
+
+macOS / Linux:
+
+```json
+{
+  "mcpServers": {
+    "erumpay": {
+      "command": "node",
+      "args": ["/home/사용자명/erum-pay/erumpay-mcp/dist/index.js"],
+      "env": {
+        "ERUMPAY_API_KEY": "여기에_API_Key_입력",
+        "PAYMENT_SERVICE_URL": "http://localhost:8083",
+        "MERCHANT_SERVICE_URL": "http://localhost:8094"
+      }
+    }
+  }
+}
+```
+
+설정 후 Codex CLI를 재시작하면 적용됩니다.
+
+```bash
+# 연결 확인
+codex "ErumPay MCP 도구 목록 보여줘"
+```
+
+---
+
 ## 사용 예시
 
 연결 후 AI에게 자연어로 요청하면 됩니다.
