@@ -13,11 +13,10 @@
 MCP 서버를 연결하면 AI에게 이렇게 질문할 수 있어요:
 
 ```
-"paymentId 123 결제 상태 확인해줘"
-"merchantId 7번 가맹점 정보 보여줘"
-"API Key가 만료됐는지 확인해줘"
-"테스트 결제 하나 만들어줘"
-"payment-service, merchant-service 둘 다 살아있어?"
+"이룸페이 결제·가맹점 서비스 상태 확인해줘"
+"현재 등록된 가맹점 목록 첫 5개 보여줘"
+"스타벅스 강남역점 정보 자세히 보여줘"
+"201번 가맹점 상태 변경 이력 알려줘"
 ```
 
 AI가 자동으로 적절한 도구를 호출하고 결과를 사람이 읽기 쉽게 요약해 줍니다.
@@ -26,15 +25,10 @@ AI가 자동으로 적절한 도구를 호출하고 결과를 사람이 읽기 �
 
 ## 제공 도구 목록
 
-### 결제 도구 (`ERUMPAY_API_KEY` 필요)
+> **시연 환경 안내**: 본 README는 운영자 read-only 시연 흐름을 기준으로 정리되어 있습니다.
+> 결제 생성/취소 도구는 본 시연 범위에 포함되지 않습니다.
 
-| 도구 | 설명 |
-|---|---|
-| `payment_get` | paymentId로 결제 상태/금액/주문명 조회 |
-| `payment_create_test` | 테스트 결제 생성 → redirectUrl, qrToken 반환 |
-| `payment_cancel` | 결제 취소 (PAID 상태만 가능) |
-
-### 가맹점 도구 (API Key 불필요, 내부 admin API 사용)
+### 가맹점 도구 (admin JWT 인증)
 
 | 도구 | 설명 |
 |---|---|
@@ -97,29 +91,32 @@ cp .env.example .env
 `.env` 파일을 열고 값을 채웁니다:
 
 ```env
-ERUMPAY_API_KEY=여기에_가맹점_API_Key_입력
 PAYMENT_SERVICE_URL=http://localhost:8083
 MERCHANT_SERVICE_URL=http://localhost:8094
+PG_AUTH_SERVICE_URL=http://localhost:8091
+MCP_ADMIN_LOGIN_ID=admin
+MCP_ADMIN_PASSWORD=admin1234!
+MERCHANT_INTERNAL_API_KEY=여기에_INTERNAL_API_KEY_입력
 ```
 
-> `ERUMPAY_API_KEY`가 없어도 가맹점 조회·활성화·헬스체크는 동작합니다.  
-> 결제 생성/조회/취소를 쓰려면 반드시 필요합니다.
+> 이 `.env`는 **터미널에서 직접 실행해 동작을 확인할 때** 사용합니다.
+> Claude Desktop으로 MCP를 띄울 때는 아래 'Claude Desktop에 연결하기' 섹션의
+> `claude_desktop_config.json`의 `env` 블록이 실제 인증 소스가 됩니다.
 
 ### 4. 동작 확인
 
 ```bash
-# 직접 실행해서 에러 없는지 확인
-ERUMPAY_API_KEY=test_key PAYMENT_SERVICE_URL=http://localhost:8083 MERCHANT_SERVICE_URL=http://localhost:8094 node dist/index.js
+# 직접 실행해서 에러 없는지 확인 (.env에 값을 채워뒀다면 그대로 사용)
+PAYMENT_SERVICE_URL=http://localhost:8083 \
+MERCHANT_SERVICE_URL=http://localhost:8094 \
+PG_AUTH_SERVICE_URL=http://localhost:8091 \
+MCP_ADMIN_LOGIN_ID=admin \
+MCP_ADMIN_PASSWORD=admin1234! \
+MERCHANT_INTERNAL_API_KEY=여기에_INTERNAL_API_KEY \
+node dist/index.js
 ```
 
-터미널에 아래처럼 나오면 정상입니다:
-
-```
-[erumpay-mcp] 서버 시작됨
-[erumpay-mcp] payment-service: http://localhost:8083
-[erumpay-mcp] merchant-service: http://localhost:8094
-[erumpay-mcp] API Key: ****6QU0
-```
+터미널에 서비스 URL 정상 출력 및 별다른 에러가 없으면 정상입니다.
 
 `Ctrl+C`로 종료하세요. (실제 MCP 연결 전까지는 아무것도 출력 안 됨이 정상)
 
@@ -133,7 +130,8 @@ Claude Desktop이 MCP 서버를 실행하는 방식입니다.
 
 | OS | 경로 |
 |---|---|
-| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+| Windows (일반 설치) | `%APPDATA%\Claude\claude_desktop_config.json` |
+| Windows (MS Store판) | `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\claude_desktop_config.json` |
 | macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 
 ### 설정 파일 작성
@@ -145,11 +143,14 @@ Claude Desktop이 MCP 서버를 실행하는 방식입니다.
   "mcpServers": {
     "erumpay": {
       "command": "node",
-      "args": ["C:\\erum-pay\\erumpay-mcp\\dist\\index.js"],
+      "args": ["C:\\erum-pay\\erumpay-mcp-server\\dist\\index.js"],
       "env": {
-        "ERUMPAY_API_KEY": "여기에_API_Key_입력",
         "PAYMENT_SERVICE_URL": "http://localhost:8083",
-        "MERCHANT_SERVICE_URL": "http://localhost:8094"
+        "MERCHANT_SERVICE_URL": "http://localhost:8094",
+        "PG_AUTH_SERVICE_URL": "http://localhost:8091",
+        "MCP_ADMIN_LOGIN_ID": "admin",
+        "MCP_ADMIN_PASSWORD": "admin1234!",
+        "MERCHANT_INTERNAL_API_KEY": "여기에_INTERNAL_API_KEY_입력"
       }
     }
   }
@@ -158,18 +159,26 @@ Claude Desktop이 MCP 서버를 실행하는 방식입니다.
 
 > **Windows 경로 주의**: 백슬래시(`\`)는 JSON에서 `\\`로 써야 합니다.
 
-macOS/Linux라면:
+> **보안 주의 (로컬 개발/시연용)**
+> - 이 설정 파일은 어드민 자격증명을 **평문**으로 보관합니다.
+> - `claude_desktop_config.json`을 git에 커밋하거나 화면 공유에 노출하지 마세요.
+> - 운영 환경에서는 어드민 계정을 파일에 직접 넣지 말고, OS 자격증명 저장소나 별도 secret manager 사용을 권장합니다.
+
+macOS라면:
 
 ```json
 {
   "mcpServers": {
     "erumpay": {
       "command": "node",
-      "args": ["/home/사용자명/erum-pay/erumpay-mcp/dist/index.js"],
+      "args": ["/Users/사용자명/erum-pay/erumpay-mcp-server/dist/index.js"],
       "env": {
-        "ERUMPAY_API_KEY": "여기에_API_Key_입력",
         "PAYMENT_SERVICE_URL": "http://localhost:8083",
-        "MERCHANT_SERVICE_URL": "http://localhost:8094"
+        "MERCHANT_SERVICE_URL": "http://localhost:8094",
+        "PG_AUTH_SERVICE_URL": "http://localhost:8091",
+        "MCP_ADMIN_LOGIN_ID": "admin",
+        "MCP_ADMIN_PASSWORD": "admin1234!",
+        "MERCHANT_INTERNAL_API_KEY": "여기에_INTERNAL_API_KEY_입력"
       }
     }
   }
@@ -205,11 +214,14 @@ erum-pay/
   "mcpServers": {
     "erumpay": {
       "command": "node",
-      "args": ["C:\\erum-pay\\erumpay-mcp\\dist\\index.js"],
+      "args": ["C:\\erum-pay\\erumpay-mcp-server\\dist\\index.js"],
       "env": {
-        "ERUMPAY_API_KEY": "여기에_API_Key_입력",
         "PAYMENT_SERVICE_URL": "http://localhost:8083",
-        "MERCHANT_SERVICE_URL": "http://localhost:8094"
+        "MERCHANT_SERVICE_URL": "http://localhost:8094",
+        "PG_AUTH_SERVICE_URL": "http://localhost:8091",
+        "MCP_ADMIN_LOGIN_ID": "admin",
+        "MCP_ADMIN_PASSWORD": "admin1234!",
+        "MERCHANT_INTERNAL_API_KEY": "여기에_INTERNAL_API_KEY_입력"
       }
     }
   }
@@ -238,11 +250,14 @@ Codex CLI는 `~/.codex/config.json` 파일로 MCP 서버를 설정합니다.
   "mcpServers": {
     "erumpay": {
       "command": "node",
-      "args": ["C:\\erum-pay\\erumpay-mcp\\dist\\index.js"],
+      "args": ["C:\\erum-pay\\erumpay-mcp-server\\dist\\index.js"],
       "env": {
-        "ERUMPAY_API_KEY": "여기에_API_Key_입력",
         "PAYMENT_SERVICE_URL": "http://localhost:8083",
-        "MERCHANT_SERVICE_URL": "http://localhost:8094"
+        "MERCHANT_SERVICE_URL": "http://localhost:8094",
+        "PG_AUTH_SERVICE_URL": "http://localhost:8091",
+        "MCP_ADMIN_LOGIN_ID": "admin",
+        "MCP_ADMIN_PASSWORD": "admin1234!",
+        "MERCHANT_INTERNAL_API_KEY": "여기에_INTERNAL_API_KEY_입력"
       }
     }
   }
@@ -256,11 +271,14 @@ macOS / Linux:
   "mcpServers": {
     "erumpay": {
       "command": "node",
-      "args": ["/home/사용자명/erum-pay/erumpay-mcp/dist/index.js"],
+      "args": ["/Users/사용자명/erum-pay/erumpay-mcp-server/dist/index.js"],
       "env": {
-        "ERUMPAY_API_KEY": "여기에_API_Key_입력",
         "PAYMENT_SERVICE_URL": "http://localhost:8083",
-        "MERCHANT_SERVICE_URL": "http://localhost:8094"
+        "MERCHANT_SERVICE_URL": "http://localhost:8094",
+        "PG_AUTH_SERVICE_URL": "http://localhost:8091",
+        "MCP_ADMIN_LOGIN_ID": "admin",
+        "MCP_ADMIN_PASSWORD": "admin1234!",
+        "MERCHANT_INTERNAL_API_KEY": "여기에_INTERNAL_API_KEY_입력"
       }
     }
   }
@@ -280,29 +298,24 @@ codex "ErumPay MCP 도구 목록 보여줘"
 
 연결 후 AI에게 자연어로 요청하면 됩니다.
 
-**결제 확인:**
+**① 서비스 상태 확인:**
 ```
-paymentId 1004 결제 왜 실패했는지 봐줘
-```
-
-**가맹점 활성화:**
-```
-merchantId 12번 가맹점 ACTIVE로 바꿔줘
+이룸페이 결제·가맹점 서비스 상태 확인해줘
 ```
 
-**API Key 검증:**
+**② 가맹점 목록 조회:**
 ```
-이 API Key 유효한지 확인해줘: w0X41gykQ1E-...
-```
-
-**테스트 결제:**
-```
-10000원짜리 테스트 결제 하나 만들어줘
+현재 등록된 가맹점 목록 첫 5개 보여줘
 ```
 
-**헬스 체크:**
+**③ 가맹점 상세 조회:**
 ```
-payment-service랑 merchant-service 살아있어?
+스타벅스 강남역점 정보 자세히 보여줘
+```
+
+**④ 상태 변경 이력 조회:**
+```
+201번 가맹점 상태 변경 이력 알려줘
 ```
 
 ---
@@ -334,11 +347,11 @@ npm run dev
 2. 설정 파일의 경로가 올바른지 확인 (절대 경로 권장)
 3. Claude Desktop / Cursor 완전 재시작
 
-### "결제 도구가 오류를 반환해요"
+### "merchant 도구가 401 / 403을 반환해요"
 
-1. `ERUMPAY_API_KEY`가 설정됐는지 확인
-2. 해당 API Key의 가맹점이 ACTIVE 상태인지 확인 (`merchant_validate_api_key` 도구 사용)
-3. `health_check` 도구로 서비스가 살아있는지 확인
+1. `MCP_ADMIN_LOGIN_ID`, `MCP_ADMIN_PASSWORD`가 올바른지 확인 (개발 시드: `admin` / `admin1234!`)
+2. `MERCHANT_INTERNAL_API_KEY` 값이 merchant-service의 `INTERNAL_API_KEY` 환경변수와 일치하는지 확인
+3. `pg-auth-service`(기본 8091)가 실행 중인지 확인 (`health_check` 도구는 payment·merchant 두 서비스만 확인하므로 별도 점검 필요)
 
 ### "merchant 도구가 오류를 반환해요"
 
@@ -352,7 +365,7 @@ Claude Desktop → 설정 → Developer → MCP Logs에서 서버별 로그를 �
 또는 터미널에서 직접 실행해 stderr 출력 확인:
 
 ```bash
-ERUMPAY_API_KEY=test node dist/index.js 2>&1 | head -20
+MCP_ADMIN_LOGIN_ID=admin MCP_ADMIN_PASSWORD=admin1234! node dist/index.js 2>&1 | head -20
 ```
 
 ---
